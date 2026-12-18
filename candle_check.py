@@ -1,6 +1,7 @@
-"""Validate one symbol's intraday bars, with open timestamps in IST."""
+"""Validate one symbol's intraday bars, using IST session boundaries."""
 import argparse
 import csv
+import json
 import math
 from datetime import datetime, timedelta, timezone
 
@@ -14,9 +15,12 @@ def grid(minutes):
     return set(range(555, 930, minutes))
 
 
-def audit(stream, minutes=15):
+def audit(stream, minutes=15, *, close_times=False):
     expected = grid(minutes)
-    reader = csv.DictReader(stream)
+    # The last 30- and 60-minute bars are truncated at the session close.
+    if close_times:
+        expected = {min(start + minutes, 930) for start in expected}
+    reader = csv.DictReader(stream, strict=True)
     if reader.fieldnames != FIELDS:
         raise ValueError("Expected header " + ",".join(FIELDS))
     issues, days, previous = [], {}, None
@@ -63,11 +67,19 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file")
     parser.add_argument("--minutes", type=int, choices=(5, 15, 30, 60), default=15)
+    parser.add_argument("--close-times", action="store_true",
+                        help="Expect bar closing timestamps instead of opening times")
+    parser.add_argument("--json", action="store_true", help="Emit a JSON report")
     args = parser.parse_args()
     try:
         with open(args.file, encoding="utf-8-sig", newline="") as stream:
-            findings = audit(stream, args.minutes)
+            findings = audit(stream, args.minutes, close_times=args.close_times)
     except (OSError, ValueError, csv.Error) as exc:
         parser.error(str(exc))
-    print("\n".join(findings) or "OK")
+    if args.json:
+        print(json.dumps({"ok": not findings, "minutes": args.minutes,
+                          "timestamp": "close" if args.close_times else "open",
+                          "issues": findings}))
+    else:
+        print("\n".join(findings) or "OK")
     raise SystemExit(int(bool(findings)))

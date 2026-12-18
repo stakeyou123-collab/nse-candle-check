@@ -29,3 +29,17 @@ The tool checks ordering, duplicates, gaps, price consistency, finite values and
 ## Contributing
 
 Include a minimal synthetic CSV and expected result with any bug report. Keep account details, API keys and licensed market data out of issues and pull requests. Add a regression test for each fix.
+
+## Closing timestamps and JSON reports
+
+Some CSV exports label candles with the time they finish. For those files add `--close-times`. An hourly session then runs from the first label at 10:15 to the final label at 15:30. The last candle covers 15:15 through 15:30. The default remains opening times.
+
+    python3 candle_check.py sample.csv --minutes 60 --json
+
+Expected output for the included open-labelled sample
+
+    {"ok": true, "minutes": 60, "timestamp": "open", "issues": []}
+
+Try adding `--close-times` to this command. It should exit with status 1 because the sample has a 09:15 label and lacks a 15:30 close. JSON reports cover exit codes 0 and 1. Command and file errors go to stderr with exit code 2.
+
+See [release notes](CHANGELOG.md) for version history. This independent project is released under the [MIT licence](LICENSE).
